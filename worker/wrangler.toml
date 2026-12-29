@@ -1,0 +1,17 @@
+# Relais Cloudflare de Naval Combat — Worker « naval-combat-relay »
+# Déploiement : cd worker && npx wrangler deploy
+# L'adresse reste wss://naval-combat-relay.alexandre-merle.workers.dev (déjà réglée dans v2/network.js).
+
+name = "naval-combat-relay"
+main = "relay.js"
+compatibility_date = "2024-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# Le Worker existait déjà avec sa classe « Room » : cette migration est un rappel de la
+# première création. Si Cloudflare répond que la migration existe déjà, elle est ignorée.
+[[migrations]]
+tag = "v1"
+new_classes = ["Room"]
