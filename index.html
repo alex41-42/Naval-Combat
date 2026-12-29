@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <link rel="icon" type="image/png" href="favicon.png">
+        <title>Naval Combat</title>
+        <style>
+            html, body {
+                margin: 0;
+                background: #000;
+                overflow: hidden;
+                overscroll-behavior: none;
+                user-select: none;
+            }
+            #canvas { display: block; }
+            /* Fenêtre d'appairage (DOM) posée par-dessus le canevas */
+            #overlay {
+                position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+                background: rgba(0, 0, 0, .65); color: #e8e9ed; font: 14px system-ui, sans-serif;
+            }
+            .pane {
+                width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+                display: flex; flex-direction: column; gap: 10px; padding: 16px;
+                background: #161923; border: 1px solid #2a2f40; border-radius: 12px; user-select: text;
+            }
+            .pane[hidden] { display: none; }
+            .pane h2 { margin: 6px 0 0; font-size: 14px; color: #9aa0b4; }
+            .pane button {
+                font: 600 14px system-ui, sans-serif; padding: 10px 14px; border-radius: 8px; cursor: pointer;
+                background: #1d2130; color: #e8e9ed; border: 1px solid #2a2f40;
+            }
+            .pane button.primary { background: #5b8cff; border-color: #5b8cff; }
+            .pane input {
+                background: #1d2130; color: #e8e9ed; border: 1px solid #2a2f40; border-radius: 8px;
+                font: 600 22px monospace; letter-spacing: .25em; text-transform: uppercase; text-align: center; padding: 10px;
+            }
+            .status { color: #9aa0b4; margin: 0; min-height: 1.3em; }
+            /* Fenêtre « Rejoindre (Cloudflare) » : même style sobre que le menu (mer sombre, filet et barre dorés) */
+            .pane.relay {
+                background: linear-gradient(180deg, #0c1e31, #050c16);
+                border: 1px solid rgba(130, 165, 200, .28); color: #ece8de;
+                padding: 18px 18px 16px; gap: 11px;
+            }
+            .pane.relay h2 {
+                margin: 0; font: 22px Georgia, "Times New Roman", serif; color: #ece8de;
+                padding-bottom: 10px;
+            }
+            .pane.relay h2::after { content: ""; display: block; width: 56px; height: 2px; background: #d6b46c; margin-top: 8px; }
+            .pane.relay .menu-group {
+                display: flex; align-items: center; gap: 10px;
+                font: 600 10px system-ui, sans-serif; letter-spacing: .08em; color: #849ab2;
+            }
+            .pane.relay .menu-group::after { content: ""; flex: 1; height: 1px; background: rgba(130, 165, 200, .16); }
+            .pane.relay #relay-rooms { display: flex; flex-direction: column; gap: 6px; }
+            .pane.relay #relay-rooms[hidden] { display: none; }
+            .pane.relay .room-list { display: flex; flex-direction: column; gap: 2px; max-height: min(38vh, 280px); overflow-y: auto; }
+            .pane.relay button.room-row {
+                display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+                padding: 9px 14px 9px 16px; position: relative; text-align: left; cursor: pointer;
+                background: transparent; border: 0; border-radius: 6px; color: #aabccf;
+                font: 400 15px system-ui, sans-serif;
+            }
+            .pane.relay button.room-row:hover, .pane.relay button.room-row.selected {
+                background: linear-gradient(90deg, rgba(150, 190, 230, .14), rgba(150, 190, 230, .02));
+                color: #fff;
+            }
+            .pane.relay button.room-row:hover::before, .pane.relay button.room-row.selected::before {
+                content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+                border-radius: 2px; background: #d6b46c;
+            }
+            .pane.relay .room-code { font: 600 17px monospace; letter-spacing: .12em; color: #ece8de; }
+            .pane.relay .room-meta { flex: 1; min-width: 0; font-size: 13px; color: #849ab2; text-align: right; }
+            .pane.relay .room-row:hover .room-meta, .pane.relay .room-row.selected .room-meta { color: #c8d6e4; }
+            .pane.relay .room-arrow { color: #d6b46c; font-size: 20px; line-height: 1; }
+            .pane.relay .rooms-status { font-size: 13px; color: #849ab2; }
+            .pane.relay input {
+                background: #101b2c; border: 1px solid #2d435e; border-radius: 8px; color: #ece8de;
+                font: 600 20px monospace; letter-spacing: .22em; padding: 9px;
+            }
+            .pane.relay input:focus { outline: none; border-color: #d6b46c; }
+            .pane.relay button { background: #142338; border: 1px solid #2a3f59; color: #c8d6e4; }
+            .pane.relay button:hover { background: #1a2c45; }
+            .pane.relay button.primary { background: #26405e; border-color: #3e5f85; }
+            .pane.relay button.primary:hover { background: #2f4d70; }
+            /* Bandeau d'état du relais Cloudflare (reconnexion...) */
+            #relay-status {
+                position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: none; z-index: 10;
+                padding: 6px 14px; border-radius: 8px; background: rgba(22, 25, 35, .92); border: 1px solid #5b8cff;
+                color: #e8e9ed; font: 600 14px system-ui, sans-serif; pointer-events: none;
+            }
+            /* Saisie du chat en partie (touche Entrée) */
+            #chat-input {
+                position: fixed; left: 50%; bottom: 136px; transform: translateX(-50%); display: none; z-index: 11;
+                width: min(420px, calc(100vw - 24px)); box-sizing: border-box;
+                background: #1d2130; color: #e8e9ed; border: 1px solid #5b8cff; border-radius: 8px;
+                font: 600 15px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-align: left;
+                padding: 9px 12px; user-select: text;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="canvas"></canvas>
+
+        <div id="relay-status"></div>
+
+        <input id="chat-input" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Message (Entrée : envoyer, Échap : annuler)">
+
+        <div id="overlay">
+            <section id="pane-join" class="pane">
+                <h2 id="pane-title">Rejoindre une partie</h2>
+                <div id="relay-rooms" hidden>
+                    <div class="menu-group">SALONS OUVERTS</div>
+                    <div id="room-list" class="room-list" role="listbox" aria-label="Salons Cloudflare ouverts"></div>
+                    <p id="rooms-status" class="status rooms-status"></p>
+                    <div class="menu-group">SAISIE MANUELLE DU CODE</div>
+                </div>
+                <input id="room-code" maxlength="8" autocomplete="off" spellcheck="false" placeholder="CODE (ex. K7QM2)">
+                <button id="btn-join" class="primary">Rejoindre</button>
+                <p id="join-status" class="status"></p>
+                <button id="btn-join-cancel">Annuler</button>
+            </section>
+        </div>
+
+        <!-- Seule dépendance : PeerJS (mise en relation WebRTC par code de salle) -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+        <!-- Moteur (sans DOM) : l'ordre compte, chaque fichier étend l'espace de noms BN. -->
+        <!-- Moteur (sans DOM, testable sous Node) : l'ordre compte, chaque fichier étend BN. -->
+        <script src="util.js"></script>
+        <script src="config.js"></script>
+        <script src="ship.js"></script>
+        <script src="world.js"></script>
+        <script src="bot.js"></script>
+        <script src="host.js"></script>
+        <script src="network.js"></script>
+        <!-- Interface (variables globales, comme ta base) -->
+        <script src="audio.js"></script>
+        <script src="globals.js"></script>
+        <script src="draw.js"></script>
+        <script src="ui.js"></script>
+        <script src="camera.js"></script>
+        <script src="sea.js"></script>
+        <script src="sprites.js"></script>
+        <script src="fx.js"></script>
+        <script src="weatherfx.js"></script>
+        <script src="ctffx.js"></script>
+        <script src="objfx.js"></script>
+        <script src="netview.js"></script>
+        <script src="hud.js"></script>
+        <script src="menu.js"></script>
+        <script src="client.js"></script>
+        <script src="setup.js"></script>
+        <script src="battle.js"></script>
+        <script src="pairing.js"></script>
+        <script src="chat.js"></script>
+        <script src="main.js"></script>
+    </body>
+</html>
